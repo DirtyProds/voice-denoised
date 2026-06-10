@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Voice Denoiser</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0a0a0a;
+      --surface:   #141414;
+      --surface2:  #1c1c1c;
+      --surface3:  #242424;
+      --border:    rgba(255,255,255,0.07);
+      --border-hi: rgba(255,255,255,0.16);
+      --accent:    #00c896;
+      --accent-lo: rgba(0,200,150,0.12);
+      --accent-hi: #00e0aa;
+      --text:      #e2e2e2;
+      --muted:     #555;
+      --muted2:    #888;
+      --error:     #ff5f57;
+      --error-lo:  rgba(255,95,87,0.12);
+    }
+
+    html, body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Layout ── */
+    .app {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px 60px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    /* ── Header ── */
+    .header {
+      padding: 22px 28px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-icon {
+      width: 34px;
+      height: 34px;
+      background: var(--accent-lo);
+      border: 1px solid rgba(0,200,150,0.25);
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .header-icon svg { color: var(--accent); }
+
+    .header-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.2px;
+    }
+
+    .header-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    .header-badge {
+      margin-left: auto;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-lo);
+      border: 1px solid rgba(0,200,150,0.2);
+      border-radius: 5px;
+      padding: 3px 8px;
+    }
+
+    /* ── Body ── */
+    .body { padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; }
+
+    /* ── Drop zone ── */
+    .drop-zone {
+      border: 1.5px dashed var(--border-hi);
+      border-radius: 12px;
+      padding: 44px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: var(--surface2);
+      position: relative;
+    }
+
+    .drop-zone:hover { border-color: var(--accent); background: var(--accent-lo); }
+
+    .drop-zone.drag-over {
+      border-color: var(--accent);
+      background: var(--accent-lo);
+      box-shadow: 0 0 0 4px rgba(0,200,150,0.08);
+    }
+
+    .drop-icon {
+      width: 44px;
+      height: 44px;
+      margin: 0 auto 14px;
+      background: var(--surface3);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted2);
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .drop-zone:hover .drop-icon,
+    .drop-zone.drag-over .drop-icon { background: rgba(0,200,150,0.18); color: var(--accent); }
+
+    .drop-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+    .drop-sub   { font-size: 12px; color: var(--muted); }
+    .drop-format { font-size: 11px; color: var(--muted); margin-top: 10px; opacity: 0.7; }
+
+    #fileInput { display: none; }
+
+    /* ── File info card ── */
+    .file-info {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: none;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .file-info.visible { display: flex; }
+
+    .file-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--accent-lo);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--accent);
+    }
+
+    .file-meta { flex: 1; min-width: 0; }
+    .file-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-details { font-size: 11px; color: var(--muted2); margin-top: 3px; display: flex; gap: 10px; }
+
+    .file-detail-chip {
+      background: var(--surface3);
+      border-radius: 4px;
+      padding: 1px 7px;
+      font-size: 11px;
+      color: var(--muted2);
+    }
+
+    .file-clear {
+      width: 26px;
+      height: 26px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.15s, color 0.15s;
+      flex-shrink: 0;
+    }
+
+    .file-clear:hover { border-color: var(--error); color: var(--error); }
+
+    /* ── Section label ── */
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    /* ── Level selector ── */
+    .levels {
+      background: var(--surface2);
+      border-radius: 10px;
+      padding: 4px;
+      display: flex;
+      gap: 3px;
+    }
+
+    .level-btn {
+      flex: 1;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted2);
+      cursor: pointer;
+      font-size: 13px;
+      font-family: inherit;
+      font-weight: 500;
+      transition: all 0.18s;
+      text-align: center;
+    }
+
+    .level-btn:hover { color: var(--text); background: var(--surface3); }
+
+    .level-btn.active {
+      background: var(--accent);
+      color: #000;
+      font-weight: 700;
+    }
+
+    .level-hint {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 6px;
+    }
+
+    /* ── Process button ── */
+    .btn-process {
+      width: 100%;
+      padding: 13px;
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s, transform 0.1s;
+      letter-spacing: 0.1px;
+    }
+
+    .btn-process:hover  { background: var(--accent-hi); }
+    .btn-process:active { transform: scale(0.99); }
+    .btn-process:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+    /* ── Progress ── */
+    .progress-section {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .progress-section.visible { display: flex; }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .progress-msg  { font-size: 13px; color: var(--muted2); }
+    .progress-pct  { font-size: 13px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+    .progress-track {
+      height: 5px;
+      background: var(--surface3);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-hi));
+      border-radius: 3px;
+      width: 0%;
+      transition: width 0.35s ease;
+    }
+
+    /* ── Result ── */
+    .result-section { display: none; flex-direction: column; gap: 12px; }
+    .result-section.visible { display: flex; }
+
+    .result-box {
+      background: rgba(0,200,150,0.07);
+      border: 1px solid rgba(0,200,150,0.2);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .result-check {
+      width: 32px;
+      height: 32px;
+      background: var(--accent);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #000;
+    }
+
+    .result-text { flex: 1; }
+    .result-title { font-size: 13px; font-weight: 600; }
+    .result-file  { font-size: 11px; color: var(--muted2); margin-top: 2px; word-break: break-all; }
+
+    .btn-row { display: flex; gap: 8px; }
+
+    .btn-secondary {
+      flex: 1;
+      padding: 11px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .btn-secondary:hover { background: var(--surface3); border-color: var(--border-hi); }
+
+    .btn-folder {
+      flex: 1;
+      padding: 11px;
+      background: var(--accent-lo);
+      border: 1px solid rgba(0,200,150,0.25);
+      border-radius: 10px;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .btn-folder:hover {
+      background: rgba(0,200,150,0.18);
+      border-color: rgba(0,200,150,0.4);
+    }
+
+    /* ── Error ── */
+    .error-box {
+      background: var(--error-lo);
+      border: 1px solid rgba(255,95,87,0.25);
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 12px;
+      color: var(--error);
+      display: none;
+      line-height: 1.6;
+    }
+
+    .error-box.visible { display: block; }
+
+    /* ── Footer ── */
+    .footer {
+      margin-top: 20px;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* ── Divider ── */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 0 -28px;
+    }
+
+    /* ── Tooltip-like level descriptions ── */
+    .level-descriptions {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .level-desc {
+      text-align: center;
+      font-size: 10px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+
+      <!-- Header -->
+      <div class="header">
+        <div class="header-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </div>
+        <div>
+          <div class="header-title">Voice Denoiser</div>
+          <div class="header-sub">Reducción de ruido de fondo</div>
+        </div>
+        <div class="header-badge">DeepFilterNet</div>
+      </div>
+
+      <!-- Body -->
+      <div class="body">
+
+        <!-- Drop zone -->
+        <div>
+          <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+            <div class="drop-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 16 12 12 8 16"/>
+                <line x1="12" y1="12" x2="12" y2="21"/>
+                <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/>
+              </svg>
+            </div>
+            <div class="drop-title">Arrastra tu archivo WAV aquí</div>
+            <div class="drop-sub">o haz clic para seleccionar</div>
+            <div class="drop-format">Solo archivos WAV · Mono o Estéreo</div>
+          </div>
+          <input type="file" id="fileInput" accept=".wav">
+        </div>
+
+        <!-- File info -->
+        <div class="file-info" id="fileInfo">
+          <div class="file-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18V5l12-2v13"/>
+              <circle cx="6" cy="18" r="3"/>
+              <circle cx="18" cy="16" r="3"/>
+            </svg>
+          </div>
+          <div class="file-meta">
+            <div class="file-name" id="fileName">—</div>
+            <div class="file-details">
+              <span class="file-detail-chip" id="fileChannels">—</span>
+              <span class="file-detail-chip" id="fileSamplerate">—</span>
+              <span class="file-detail-chip" id="fileDuration">—</span>
+            </div>
+          </div>
+          <button class="file-clear" id="fileClear" title="Quitar archivo">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Divider -->
+        <div class="divider"></div>
+
+        <!-- Level selector -->
+        <div>
+          <div class="section-label">Nivel de reducción</div>
+          <div class="levels">
+            <button class="level-btn" data-level="soft"       onclick="setLevel('soft')">Suave</button>
+            <button class="level-btn active" data-level="medium"     onclick="setLevel('medium')">Medio</button>
+            <button class="level-btn" data-level="aggressive" onclick="setLevel('aggressive')">Agresivo</button>
+          </div>
+          <div class="level-descriptions">
+            <div class="level-desc">Preserva más ambiente · 6 dB</div>
+            <div class="level-desc">Equilibrio ideal · 20 dB</div>
+            <div class="level-desc">Máxima limpieza · 100 dB</div>
+          </div>
+        </div>
+
+        <!-- Process button -->
+        <button class="btn-process" id="btnProcess" disabled onclick="startProcess()">
+          Procesar audio
+        </button>
+
+        <!-- Progress -->
+        <div class="progress-section" id="progressSection">
+          <div class="progress-header">
+            <span class="progress-msg" id="progressMsg">Iniciando...</span>
+            <span class="progress-pct" id="progressPct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+
+        <!-- Error -->
+        <div class="error-box" id="errorBox"></div>
+
+        <!-- Result -->
+        <div class="result-section" id="resultSection">
+          <div class="result-box">
+            <div class="result-check">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+            </div>
+            <div class="result-text">
+              <div class="result-title">Procesado correctamente</div>
+              <div class="result-file" id="resultFile">—</div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn-secondary" onclick="resetApp()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1 4 1 10 7 10"/>
+                <path d="M3.51 15a9 9 0 1 0 .49-3.5"/>
+              </svg>
+              Nuevo archivo
+            </button>
+            <button class="btn-folder" id="btnFolder" onclick="openFolder()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+              </svg>
+              Abrir en Finder
+            </button>
+          </div>
+        </div>
+
+      </div><!-- /body -->
+    </div><!-- /card -->
+
+    <div class="footer">
+      Powered by DeepFilterNet &nbsp;·&nbsp; localhost:7892
+    </div>
+  </div>
+
+  <script>
+    // ── State ──────────────────────────────────────────────────────────────────
+    let state = {
+      level: 'medium',
+      file: null,       // { filename, path, duration, channels, samplerate }
+      outputPath: null,
+      outputFilename: null,
+    };
+
+    // ── Elements ───────────────────────────────────────────────────────────────
+    const $ = id => document.getElementById(id);
+    const dropZone       = $('dropZone');
+    const fileInput      = $('fileInput');
+    const fileInfo       = $('fileInfo');
+    const fileName       = $('fileName');
+    const fileChannels   = $('fileChannels');
+    const fileSamplerate = $('fileSamplerate');
+    const fileDuration   = $('fileDuration');
+    const fileClear      = $('fileClear');
+    const btnProcess     = $('btnProcess');
+    const progressSection = $('progressSection');
+    const progressMsg    = $('progressMsg');
+    const progressPct    = $('progressPct');
+    const progressFill   = $('progressFill');
+    const errorBox       = $('errorBox');
+    const resultSection  = $('resultSection');
+    const resultFile     = $('resultFile');
+    const btnFolder      = $('btnFolder');
+
+    // ── Level selection ────────────────────────────────────────────────────────
+    function setLevel(level) {
+      state.level = level;
+      document.querySelectorAll('.level-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.level === level);
+      });
+    }
+
+    // ── Drag & drop ────────────────────────────────────────────────────────────
+    dropZone.addEventListener('dragover', e => {
+      e.preventDefault();
+      dropZone.classList.add('drag-over');
+    });
+
+    dropZone.addEventListener('dragleave', e => {
+      if (!dropZone.contains(e.relatedTarget)) {
+        dropZone.classList.remove('drag-over');
+      }
+    });
+
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file) handleFile(file);
+    });
+
+    fileInput.addEventListener('change', e => {
+      if (e.target.files[0]) handleFile(e.target.files[0]);
+    });
+
+    fileClear.addEventListener('click', e => {
+      e.stopPropagation();
+      resetApp();
+    });
+
+    // ── File upload ────────────────────────────────────────────────────────────
+    async function handleFile(file) {
+      if (!file.name.toLowerCase().endsWith('.wav')) {
+        showError('Solo se aceptan archivos WAV (.wav)');
+        return;
+      }
+
+      hideError();
+      hideResult();
+      hideProgress();
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const res = await fetch('/upload', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+          showError(data.error || 'Error al subir el archivo');
+          return;
+        }
+
+        state.file = data;
+        showFileInfo(data);
+        btnProcess.disabled = false;
+      } catch (err) {
+        showError('Error de conexión: ' + err.message);
+      }
+    }
+
+    function showFileInfo(data) {
+      fileName.textContent    = data.filename;
+      fileChannels.textContent = data.channels;
+      fileSamplerate.textContent = data.samplerate + ' Hz';
+      fileDuration.textContent   = data.duration;
+      fileInfo.classList.add('visible');
+    }
+
+    // ── Processing ─────────────────────────────────────────────────────────────
+    async function startProcess() {
+      if (!state.file) return;
+
+      hideError();
+      hideResult();
+      showProgress();
+      btnProcess.disabled = true;
+
+      try {
+        const res = await fetch('/process', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            path: state.file.path,
+            level: state.level,
+            filename: state.file.filename,
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          showError(data.error || 'Error al iniciar el proceso');
+          hideProgress();
+          btnProcess.disabled = false;
+          return;
+        }
+
+        listenProgress(data.task_id);
+      } catch (err) {
+        showError('Error de conexión: ' + err.message);
+        hideProgress();
+        btnProcess.disabled = false;
+      }
+    }
+
+    function listenProgress(taskId) {
+      const es = new EventSource(`/progress/${taskId}`);
+
+      es.onmessage = e => {
+        const task = JSON.parse(e.data);
+
+        updateProgress(task.progress, task.message);
+
+        if (task.done) {
+          es.close();
+          if (task.status === 'complete') {
+            state.outputPath     = task.output_path;
+            state.outputFilename = task.output_filename;
+            hideProgress();
+            showResult(task.output_filename);
+          } else {
+            showError(task.message || 'Error durante el procesamiento');
+            hideProgress();
+            btnProcess.disabled = false;
+          }
+        }
+      };
+
+      es.onerror = () => {
+        es.close();
+        showError('Se perdió la conexión con el servidor');
+        hideProgress();
+        btnProcess.disabled = false;
+      };
+    }
+
+    // ── Open folder ────────────────────────────────────────────────────────────
+    async function openFolder() {
+      await fetch('/open-folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: state.outputPath }),
+      });
+    }
+
+    // ── UI helpers ─────────────────────────────────────────────────────────────
+    function updateProgress(pct, msg) {
+      progressFill.style.width = pct + '%';
+      progressPct.textContent  = pct + '%';
+      progressMsg.textContent  = msg || '';
+    }
+
+    function showProgress() {
+      progressSection.classList.add('visible');
+      updateProgress(0, 'Iniciando...');
+    }
+
+    function hideProgress() {
+      progressSection.classList.remove('visible');
+    }
+
+    function showResult(filename) {
+      resultFile.textContent = filename || '—';
+      resultSection.classList.add('visible');
+    }
+
+    function hideResult() {
+      resultSection.classList.remove('visible');
+    }
+
+    function showError(msg) {
+      errorBox.textContent = '⚠ ' + msg;
+      errorBox.classList.add('visible');
+    }
+
+    function hideError() {
+      errorBox.classList.remove('visible');
+    }
+
+    function resetApp() {
+      state.file           = null;
+      state.outputPath     = null;
+      state.outputFilename = null;
+
+      fileInfo.classList.remove('visible');
+      fileInput.value = '';
+      btnProcess.disabled = true;
+
+      hideProgress();
+      hideResult();
+      hideError();
+    }
+  </script>
+</body>
+</html>
