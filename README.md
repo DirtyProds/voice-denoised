@@ -4,6 +4,8 @@ A local web app for removing background noise from voice recordings using [DeepF
 
 Runs locally in your browser. No cloud, no subscription, no data leaves your machine.
 
+> **Note:** The user interface is currently in Spanish.
+
 ---
 
 ## Features
