@@ -1,7 +1,16 @@
+# Runtime audio (uploaded files and denoised output)
 uploads/*
 output/*
+*.wav
+*.WAV
+
+# Python
 .venv/
+venv/
 __pycache__/
 *.pyc
-.venv/
+
+# OS / editor
 .DS_Store
+.vscode/
+.idea/

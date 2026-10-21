@@ -1,6 +1,6 @@
 # Voice Denoiser
 
-A desktop web app for removing background noise from voice recordings using [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) — a state-of-the-art deep learning model for speech enhancement.
+A local web app for removing background noise from voice recordings using [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), a state-of-the-art deep learning model for speech enhancement.
 
 Runs locally in your browser. No cloud, no subscription, no data leaves your machine.
 
@@ -13,15 +13,16 @@ Runs locally in your browser. No cloud, no subscription, no data leaves your mac
 - **Real-time progress bar** during processing
 - **Output file** saved automatically with a `_denoised` suffix
 - **Open in Finder** button to access the result instantly
-- Fully offline after the first model download
+- Fully offline after the first install and model download
 
 ---
 
 ## Requirements
 
-- macOS (tested on macOS 13+)
+- macOS (tested on macOS 13+; the **Open in Finder** button uses the macOS `open` command)
 - [Homebrew](https://brew.sh)
 - Python 3.11
+- An internet connection on first run (Python packages and the model are downloaded once)
 
 Install Python 3.11 if you don't have it:
 
@@ -33,11 +34,11 @@ brew install python@3.11
 
 ## Installation & Usage
 
-**1. Clone or download the project**
+**1. Clone the repository**
 
 ```bash
-git clone https://github.com/danielcandelagusti/voice-denoiser.git
-cd voice-denoiser
+git clone https://github.com/DirtyProds/voice-denoised.git
+cd voice-denoised
 ```
 
 **2. Run the app**
@@ -49,7 +50,7 @@ cd voice-denoiser
 On first launch, the script will:
 - Create a Python 3.11 virtual environment in `.venv/`
 - Install all dependencies (Flask, PyTorch, DeepFilterNet)
-- Download the DeepFilterNet model (~70 MB, one-time only)
+- Download the DeepFilterNet model (~70 MB, one-time only) the first time a file is processed
 - Open the app in your default browser at `http://localhost:7892`
 
 **3. Process a file**
@@ -119,7 +120,7 @@ The DeepFilterNet model runs entirely on CPU — no GPU required. Processing tim
 ## Project Structure
 
 ```
-voice-denoiser/
+voice-denoised/
 ├── run.sh           # Entry point — sets up venv and starts the server
 ├── server.py        # Flask backend (upload, process, SSE progress, open folder)
 ├── requirements.txt # Python dependencies
@@ -131,6 +132,12 @@ voice-denoiser/
 
 ---
 
+## License
+
+[MIT](LICENSE) © 2026 Daniel Candel
+
+---
+
 ## Author
 
-**Daniel Candelagusti**
+**Daniel Candel** — [github.com/DirtyProds](https://github.com/DirtyProds)
