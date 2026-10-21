@@ -37,6 +37,17 @@ def get_model():
         return _model, _df_state
 
 
+def is_allowed_path(path):
+    """True if path resolves to a location inside uploads/ or output/."""
+    try:
+        resolved = Path(path).resolve()
+    except (OSError, ValueError):
+        return False
+    return any(
+        resolved.is_relative_to(d.resolve()) for d in (UPLOAD_DIR, OUTPUT_DIR)
+    )
+
+
 @app.route("/")
 def index():
     return send_from_directory("static", "index.html")
@@ -83,6 +94,9 @@ def process():
     file_path = data.get("path")
     level = data.get("level", "medium")
     filename = data.get("filename", "audio.wav")
+
+    if file_path and not is_allowed_path(file_path):
+        return jsonify({"error": "Ruta no permitida"}), 400
 
     if not file_path or not Path(file_path).exists():
         return jsonify({"error": "Archivo no encontrado"}), 400
@@ -200,6 +214,8 @@ def progress_stream(task_id):
 def open_folder():
     data = request.get_json()
     path = data.get("path")
+    if path and not is_allowed_path(path):
+        return jsonify({"error": "Ruta no permitida"}), 400
     folder = str(Path(path).parent) if path else str(OUTPUT_DIR)
     subprocess.run(["open", folder])
     return jsonify({"success": True})
